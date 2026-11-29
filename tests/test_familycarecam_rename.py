@@ -66,7 +66,7 @@ def test_public_pages_do_not_say_baby(client, path):
 
 
 def test_welcome_page_speaks_of_the_person_being_watched(client):
-    text = _text(client.get("/welcome").get_data(as_text=True))
+    text = _text(client.get("/welcome?session_full=1").get_data(as_text=True))
     assert "Watch over someone you care for" in text
     assert "Setting up the camera?" in text
 
@@ -182,7 +182,7 @@ def test_caregiver_disclaimer_uses_the_new_name():
 
 
 def test_watch_from_another_room_or_across_the_world(client):
-    welcome = _text(client.get("/welcome").get_data(as_text=True))
+    welcome = _text(client.get("/welcome?session_full=1").get_data(as_text=True))
     assert "from another room or across the world" in welcome
     assert "from another room or across the world." in _template("therapist.html")
 
@@ -239,3 +239,11 @@ def test_terms_contact_address_is_the_familycarecam_mailbox(client):
     modal = _template("auth.html")
     assert 'href="mailto:familycarecam@onlinegbc.com"' in modal
     assert "togethermindsai@onlinegbc.com" not in modal
+
+
+def test_session_full_message_points_to_support_not_a_clinician(client):
+    """The 'Session is full' pop-up was a leftover from the clinician product."""
+    page = _text(client.get("/welcome?session_full=1").get_data(as_text=True))
+    assert "Session is full" in page
+    assert "clinician" not in page.lower()
+    assert "familycarecam@onlinegbc.com" in page
