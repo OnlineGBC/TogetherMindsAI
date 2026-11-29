@@ -55,7 +55,7 @@ android {
     namespace "com.onlinegbc.familycarecam"
     defaultConfig {
         applicationId "com.onlinegbc.familycarecam"
-        minSdkVersion 23
+        minSdkVersion 24
         targetSdkVersion 36
         versionCode 1
         versionName "1"

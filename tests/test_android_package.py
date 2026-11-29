@@ -97,3 +97,11 @@ def test_assetlinks_names_new_package_and_no_old_fingerprints(client):
     assert target["package_name"] == PKG
     assert "togethermindsai" not in r.data.decode()
     assert target["sha256_cert_fingerprints"] == [NEW_FINGERPRINT]
+
+
+def test_min_sdk_is_24_or_higher_and_both_files_agree():
+    """Play's automatic protection rejects a bundle whose minSdk is below 24."""
+    g = re.search(r"^\s*minSdkVersion\s+(\d+)", _read("app", "build.gradle"), re.M)
+    t = json.loads(_read("twa-manifest.json"))["minSdkVersion"]
+    assert g and int(g.group(1)) >= 24
+    assert t == int(g.group(1))
