@@ -25,8 +25,13 @@ from TogetherMindsAI import app
 ROOT = os.path.dirname(os.path.dirname(__file__))
 PKG = "com.onlinegbc.familycarecam"
 HOST = "familycarecam.onlinegbc.com"
-NEW_FINGERPRINT = (
+UPLOAD_FINGERPRINT = (
     "87:F0:7F:B0:F9:F2:9C:33:31:ED:F5:ED:57:37:48:79:76:E5:BB:69:C7:01:34:89:59:50:4F:1F:EF:CB:7E:21")
+PLAY_FINGERPRINTS = (
+    "0A:D9:84:B1:71:C4:A1:39:D9:88:84:D0:49:AE:E8:5D:03:A9:7F:4B:A3:F9:AE:B9:E5:76:66:82:28:FA:08:2C",
+    "19:79:02:69:FB:F1:1B:FD:F9:02:AC:73:AB:D2:B2:FF:59:7D:83:07:91:AA:89:8A:E4:5F:D1:4E:31:82:9E:70",
+    "25:47:8D:31:B5:6D:BB:0F:0A:E7:44:FC:BF:08:95:7B:69:07:B1:17:91:33:30:97:A0:3E:D9:53:A4:3A:5F:0B")
+EXPECTED_FINGERPRINTS = (UPLOAD_FINGERPRINT,) + PLAY_FINGERPRINTS
 OLD = ("togethermindsai", "tm.onlinegbc.com", "TMAI", "TogetherMinds")
 
 
@@ -96,7 +101,12 @@ def test_assetlinks_names_new_package_and_no_old_fingerprints(client):
     target = data[0]["target"]
     assert target["package_name"] == PKG
     assert "togethermindsai" not in r.data.decode()
-    assert target["sha256_cert_fingerprints"] == [NEW_FINGERPRINT]
+    fps = target["sha256_cert_fingerprints"]
+    assert fps == list(EXPECTED_FINGERPRINTS)
+    # Each must be a full SHA-256: 32 hex byte pairs. A short one never verifies.
+    for fp in fps:
+        assert re.fullmatch(r"([0-9A-F]{2}:){31}[0-9A-F]{2}", fp), fp
+    assert len(set(fps)) == len(fps)
 
 
 def test_min_sdk_is_24_or_higher_and_both_files_agree():

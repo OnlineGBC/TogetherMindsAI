@@ -1355,10 +1355,11 @@ def service_worker():
 def assetlinks():
     """Digital Asset Links — required by TWA to verify domain ownership.
 
-    The package is the FamilyCareCam Android app. The fingerprint is the
-    SHA-256 of its own signing key (familycarecam.keystore); the old
-    TogetherMindsAI key must not vouch for this app. If Play App Signing is
-    used, add Google's app-signing SHA-256 from the Play Console as well.
+    The package is the FamilyCareCam Android app. Fingerprints: the upload key
+    (familycarecam.keystore, used by a build installed directly) and the three
+    Play App Signing certificates shown in Play Console > Protected with Play >
+    App signing (what a Play install is signed with). The old TogetherMindsAI
+    key must not vouch for this app.
     """
     import json as _json
     payload = [
@@ -1371,7 +1372,10 @@ def assetlinks():
                 "namespace": "android_app",
                 "package_name": "com.onlinegbc.familycarecam",
                 "sha256_cert_fingerprints": [
-                    "87:F0:7F:B0:F9:F2:9C:33:31:ED:F5:ED:57:37:48:79:76:E5:BB:69:C7:01:34:89:59:50:4F:1F:EF:CB:7E:21"
+                    "87:F0:7F:B0:F9:F2:9C:33:31:ED:F5:ED:57:37:48:79:76:E5:BB:69:C7:01:34:89:59:50:4F:1F:EF:CB:7E:21",
+                    "0A:D9:84:B1:71:C4:A1:39:D9:88:84:D0:49:AE:E8:5D:03:A9:7F:4B:A3:F9:AE:B9:E5:76:66:82:28:FA:08:2C",
+                    "19:79:02:69:FB:F1:1B:FD:F9:02:AC:73:AB:D2:B2:FF:59:7D:83:07:91:AA:89:8A:E4:5F:D1:4E:31:82:9E:70",
+                    "25:47:8D:31:B5:6D:BB:0F:0A:E7:44:FC:BF:08:95:7B:69:07:B1:17:91:33:30:97:A0:3E:D9:53:A4:3A:5F:0B"
                 ]
             }
         }
