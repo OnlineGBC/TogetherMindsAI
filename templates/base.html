@@ -29,7 +29,7 @@
     <link rel="apple-touch-icon" sizes="167x167" href="{{ url_for('static', filename='icons/apple-touch-icon-167.png') }}" />
     <link rel="apple-touch-icon" sizes="152x152" href="{{ url_for('static', filename='icons/apple-touch-icon-152.png') }}" />
     <!-- Custom styles -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2026-10-28-b" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2026-11-29-a" />
     <!-- CSRF: token + a global fetch wrapper that attaches it to every same-origin
          state-changing request, so no AJAX call can forget it. -->
     <meta name="csrf-token" content="{{ csrf_token }}" />
@@ -62,7 +62,7 @@
 <nav class="navbar navbar-dark bg-primary-teal shadow-sm">
     <div class="container d-flex justify-content-between align-items-center">
         <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="/">
-            <i class="bi bi-heart-pulse-fill"></i>
+            <img src="{{ url_for('static', filename='icons/icon-192.png') }}" alt="" width="28" height="28" class="brand-icon" style="border-radius:7px;">
             FamilyCareCam
         </a>
         {% if current_clinician_id or current_client_account_id %}

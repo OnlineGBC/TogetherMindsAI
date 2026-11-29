@@ -977,6 +977,14 @@ body.therapy-page .video-pane::-webkit-scrollbar-thumb:hover {
     }
 }
 
+/* Welcome page (phones): there is no chat input to clear here, so the feedback button sits
+   at the bottom and no longer covers the 'Enter your Session ID' button. */
+@media (max-width: 576px) {
+    body.welcome-page .feedback-fab {
+        bottom: 1rem;
+    }
+}
+
 /* ============================================================
    Therapist co-pilot console — private side panel
    ============================================================ */

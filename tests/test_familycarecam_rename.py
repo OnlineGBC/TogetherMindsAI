@@ -247,3 +247,21 @@ def test_session_full_message_points_to_support_not_a_clinician(client):
     assert "Session is full" in page
     assert "clinician" not in page.lower()
     assert "familycarecam@onlinegbc.com" in page
+
+
+def test_header_uses_the_new_icon_not_the_old_pulse_heart(client):
+    page = client.get("/welcome").get_data(as_text=True)
+    brand = page[page.index('class="navbar-brand'):]
+    brand = brand[:brand.index("</a>")]
+    assert "icons/icon-192.png" in brand
+    assert "bi-heart-pulse-fill" not in brand
+    assert "FamilyCareCam" in brand
+
+
+def test_feedback_button_does_not_cover_the_join_button_on_phones():
+    """On a phone the button sat at bottom:5rem (to clear the chat input on session
+    pages), which put it over 'Enter your Session ID' on the welcome page."""
+    css = open(os.path.join(ROOT, "static", "css", "style.css"), encoding="utf-8").read()
+    assert re.search(r"body\.welcome-page\s+\.feedback-fab\s*\{\s*bottom:\s*1rem", css)
+    base = _template("base.html")
+    assert "css/style.css') }}?v=2026-11-29-a" in base  # cache token bumped
