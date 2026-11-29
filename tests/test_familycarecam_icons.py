@@ -6,6 +6,7 @@ not the old TogetherMindsAI heart-and-pulse icon. Checks sizes, the teal backgro
 and that the Android notification icons are a plain white shape (Android tints them).
 """
 import os
+import re
 import pytest
 
 Image = pytest.importorskip("PIL.Image")
@@ -75,8 +76,15 @@ def test_notification_icons_are_one_white_shape(density, size):
 
 def test_adaptive_icon_background_is_teal_not_white():
     xml = open(os.path.join(RES, "mipmap-anydpi-v26", "ic_launcher.xml"), encoding="utf-8").read()
-    assert 'android:drawable="#009688"' in xml
+    # A named colour, not a raw hex: aapt rejects '#009688' on a layer-list item
+    # ("incompatible with attribute drawable") and the Android build fails.
+    assert 'android:drawable="@color/colorPrimary"' in xml
     assert "@android:color/white" not in xml
+    assert not re.search(r'android:drawable="#', xml)
+    # colorPrimary is the TWA theme colour, defined in app/build.gradle.
+    gradle = open(os.path.join(ROOT, "app", "build.gradle"), encoding="utf-8").read()
+    assert 'resValue "color", "colorPrimary", twaManifest.themeColor' in gradle
+    assert "themeColor: '#009688'" in gradle
 
 
 def test_favicon_is_the_new_icon_not_the_old_pulse_heart():
