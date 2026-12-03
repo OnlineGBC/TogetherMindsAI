@@ -48,7 +48,7 @@ def test_the_secrets_the_app_reads_are_all_wired():
     feature is just quietly dead."""
     text = CLOUDBUILD.read_text()
     for name in ("SECRET_KEY", "DATABASE_URL", "FIELD_ENCRYPTION_KEY",
-                 "ANTHROPIC_API_KEY", "LIVEKIT_API_KEY", "ASSEMBLYAI_API_KEY",
+                 "ANTHROPIC_API_KEY", "LIVEKIT_API_KEY", "OPENAI_API_KEY",
                  "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET",
                  "ADMIN_EMAILS", "EPIC_CLIENT_ID"):
         assert name + "=" in text, name

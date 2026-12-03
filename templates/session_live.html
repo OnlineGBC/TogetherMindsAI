@@ -805,7 +805,7 @@
 </script>
 
 {% if rtc_enabled %}
-<!-- Realtime conferencing (Phase 1): LiveKit audio + AssemblyAI streaming STT.
+<!-- Realtime conferencing (Phase 1): LiveKit audio + OpenAI Realtime streaming STT.
      Self-hosted (see static/vendor/) so a blocked CDN can't kill the RTC layer.
      Note: the background-blur track-processors are still a runtime dynamic import
      from esm.sh (CSP-allowed), not a jsDelivr asset. -->
@@ -1031,7 +1031,7 @@
         await routeAudio();
         setStatus("live", "bg-success");
 
-        // 2) AssemblyAI streaming STT (in-browser) — only for roles that HAVE a
+        // 2) OpenAI Realtime streaming STT (in-browser) — only for roles that HAVE a
         // transcript. Starting it otherwise bills for speech-to-text nobody sees.
         sttEnabled = HAS_TRANSCRIPT;
         muted = false;
@@ -1103,20 +1103,35 @@
         if (!tr.ok) { _sttDropped(); return; }
         var token = (await tr.json()).token;
 
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
-        var sr = audioCtx.sampleRate;
+        // OpenAI Realtime wants 24 kHz mono 16-bit audio.
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: STT_RATE });
         srcNode = audioCtx.createMediaStreamSource(micStream);
-        sttWS = new WebSocket("wss://streaming.assemblyai.com/v3/ws?sample_rate=" + sr + "&token=" + encodeURIComponent(token));
-        sttWS.binaryType = "arraybuffer";
+        _resetTurnState();
+        // The ephemeral secret rides in the WebSocket subprotocol list: browsers
+        // cannot set an Authorization header on a WebSocket.
+        sttWS = new WebSocket("wss://api.openai.com/v1/realtime?intent=transcription",
+                              ["realtime", "openai-insecure-api-key." + token]);
 
         sttWS.onmessage = function (ev) {
             var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-            if (m.type === "Turn") {
-                if (captionsEl) { captionsEl.textContent = m.transcript || "…"; }
-                if (m.end_of_turn && m.transcript && m.transcript.trim()) {
-                    if (typeof sendMessage === "function") { sendMessage(SESSION_ID, USER_ID, m.transcript.trim(), MODE); }
-                    if (captionsEl) { captionsEl.textContent = "…"; }
-                }
+            var t = m.type;
+            if (t === "input_audio_buffer.committed") {
+                // Turns finish in the order they were committed, whatever order
+                // the service answers in.
+                sttOrder.push(m.item_id);
+                _flushTurns();
+            } else if (t === "conversation.item.input_audio_transcription.delta") {
+                sttPartial[m.item_id] = (sttPartial[m.item_id] || "") + (m.delta || "");
+                if (captionsEl) { captionsEl.textContent = sttPartial[m.item_id] || "…"; }
+            } else if (t === "conversation.item.input_audio_transcription.completed") {
+                sttDone[m.item_id] = (m.transcript || "").trim();
+                _flushTurns();
+            } else if (t === "conversation.item.input_audio_transcription.failed") {
+                console.error("transcription of one turn failed", m.error);
+                sttDone[m.item_id] = "";          // keep the queue moving
+                _flushTurns();
+            } else if (t === "error") {
+                console.error("transcription service error", m.error);
             }
         };
         // The two handlers this whole fix is about. Without them a dropped socket
@@ -1132,17 +1147,85 @@
             sttReconnecting = false;
             setSttIndicator(true);
             if (captionsEl) { captionsEl.textContent = "…"; }
+            // Turn detection is OFF for this model, so WE decide when a sentence
+            // ends (see the pause detector below) and tell the service to commit.
+            sttWS.send(JSON.stringify({ type: "session.update", session: {
+                type: "transcription",
+                audio: { input: {
+                    format: { type: "audio/pcm", rate: STT_RATE },
+                    transcription: { model: STT_MODEL },
+                    turn_detection: null
+                } }
+            } }));
             processor = audioCtx.createScriptProcessor(4096, 1, 1);
             var sink = audioCtx.createGain(); sink.gain.value = 0;   // silent sink so onaudioprocess fires without echo
             srcNode.connect(processor); processor.connect(sink); sink.connect(audioCtx.destination);
             processor.onaudioprocess = function (e) {
-                if (!sttWS || sttWS.readyState !== 1 || muted) return;
+                if (!sttWS || sttWS.readyState !== 1) return;
+                if (muted) { _commitTurn(); return; }     // muting ends the sentence in progress
                 var f32 = e.inputBuffer.getChannelData(0);
                 var i16 = new Int16Array(f32.length);
-                for (var i = 0; i < f32.length; i++) { var s = Math.max(-1, Math.min(1, f32[i])); i16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF; }
-                sttWS.send(i16.buffer);
+                var sum = 0;
+                for (var i = 0; i < f32.length; i++) {
+                    var s = Math.max(-1, Math.min(1, f32[i]));
+                    sum += s * s;
+                    i16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                }
+                var loud = Math.sqrt(sum / f32.length) > STT_VOICE_RMS;
+                var frameMs = 1000 * f32.length / STT_RATE;
+                if (!sttInTurn) {
+                    // Quiet and nobody speaking: send nothing (and pay for nothing),
+                    // but keep the last frame so the first syllable is not clipped.
+                    if (!loud) { sttPreroll = i16; return; }
+                    sttInTurn = true; sttQuietMs = 0; sttTurnMs = 0;
+                    if (sttPreroll) { _sendAudio(sttPreroll); sttPreroll = null; }
+                }
+                _sendAudio(i16);
+                sttTurnMs += frameMs;
+                sttQuietMs = loud ? 0 : sttQuietMs + frameMs;
+                if (sttQuietMs >= STT_PAUSE_MS || sttTurnMs >= STT_MAX_TURN_MS) { _commitTurn(); }
             };
         };
+    }
+
+    // ---- Sentence boundaries for the speech service ----
+    // A "turn" is one stretch of speech. It ends after STT_PAUSE_MS of quiet (or
+    // STT_MAX_TURN_MS of talking, so a long monologue still shows up), and that
+    // is when we ask the service for the finished text.
+    var STT_RATE = 24000, STT_VOICE_RMS = 0.015, STT_PAUSE_MS = 1000, STT_MAX_TURN_MS = 20000;
+    var STT_MODEL = "gpt-live-transcribe";
+    var sttInTurn = false, sttQuietMs = 0, sttTurnMs = 0, sttPreroll = null;
+    var sttOrder = [], sttPartial = {}, sttDone = {};
+
+    function _resetTurnState() {
+        sttInTurn = false; sttQuietMs = 0; sttTurnMs = 0; sttPreroll = null;
+        sttOrder = []; sttPartial = {}; sttDone = {};
+    }
+
+    function _sendAudio(i16) {
+        var bytes = new Uint8Array(i16.buffer), bin = "";
+        for (var i = 0; i < bytes.length; i += 0x8000) {
+            bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        }
+        sttWS.send(JSON.stringify({ type: "input_audio_buffer.append", audio: btoa(bin) }));
+    }
+
+    function _commitTurn() {
+        if (!sttInTurn) { return; }
+        sttInTurn = false; sttQuietMs = 0; sttTurnMs = 0; sttPreroll = null;
+        if (sttWS && sttWS.readyState === 1) { sttWS.send(JSON.stringify({ type: "input_audio_buffer.commit" })); }
+    }
+
+    // Hand finished sentences to the room, oldest first.
+    function _flushTurns() {
+        while (sttOrder.length && Object.prototype.hasOwnProperty.call(sttDone, sttOrder[0])) {
+            var id = sttOrder.shift(), text = sttDone[id];
+            delete sttDone[id]; delete sttPartial[id];
+            if (text) {
+                if (typeof sendMessage === "function") { sendMessage(SESSION_ID, USER_ID, text, MODE); }
+                if (captionsEl) { captionsEl.textContent = "…"; }
+            }
+        }
     }
 
     // Tear down ONLY the speech-to-text path (used by both the transcription
@@ -1165,7 +1248,6 @@
             if (sttWS) {
                 sttWS.onclose = null;
                 sttWS.onerror = null;
-                if (sttWS.readyState === 1) sttWS.send(JSON.stringify({ type: "Terminate" }));
                 sttWS.close();
             }
         } catch (e) {}

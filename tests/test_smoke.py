@@ -265,7 +265,8 @@ def test_progress_page_returns_200(client):
 def test_privacy_page_has_ai_transparency_and_subprocessors(client):
     body = client.get("/privacy").get_data(as_text=True)
     assert "About the AI" in body                 # AIA transparency section
-    assert "AssemblyAI" in body                    # sub-processor disclosed
+    assert "OpenAI" in body                        # speech-to-text sub-processor disclosed
+    assert "AssemblyAI" not in body
     assert "sub-processor" in body.lower()
 
 

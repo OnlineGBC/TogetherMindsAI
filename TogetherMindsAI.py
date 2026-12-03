@@ -289,7 +289,7 @@ def _security_headers(resp):
     #  - cdn.socket.io: Socket.IO client
     #  - esm.sh: dynamic import of LiveKit track-processors (background blur)
     #  - 'wasm-unsafe-eval' + worker-src blob:: MediaPipe WASM + workers for blur
-    #  - wss:: LiveKit server (env-configured host) + AssemblyAI live transcription
+    #  - wss:: LiveKit server (env-configured host) + OpenAI live transcription
     #  - style-src 'unsafe-inline': Bootstrap injects inline styles via JS
     #  - inline <script> run via the per-request nonce (no 'unsafe-inline')
     # 'unsafe-eval' is added ONLY on the live-session page (g.csp_allow_eval),
@@ -310,7 +310,7 @@ def _security_headers(resp):
         # restrictive client networks. The strict, nonce-based script-src is the
         # real XSS control; a broad wss: is a deliberate, stated trade-off.
         "connect-src 'self' https://esm.sh https://cdn.jsdelivr.net "
-        "https://storage.googleapis.com https://streaming.assemblyai.com wss:; "
+        "https://storage.googleapis.com https://api.openai.com wss:; "
         "worker-src 'self' blob:; "
         "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
     ).format(n=_csp_nonce(), ue=unsafe_eval)
@@ -2427,7 +2427,7 @@ def certify_state(session_id):
 
 # ---------------------------------------------------------------------------
 # Realtime conferencing (Phase 1) — short-lived tokens minted server-side so the
-# LiveKit secret and AssemblyAI key never reach the browser. A caller must have a
+# LiveKit secret and OpenAI key never reach the browser. A caller must have a
 # session identity and be pointing at a real session.
 # ---------------------------------------------------------------------------
 
@@ -2510,23 +2510,42 @@ def rtc_livekit_token():
 @app.route("/rtc/stt-token", methods=["POST"])
 @limiter.limit("30 per minute")
 def rtc_stt_token():
-    """Mint a short-lived AssemblyAI streaming token for in-browser transcription."""
+    """Mint a short-lived OpenAI Realtime client secret for in-browser transcription.
+
+    The OpenAI API key stays here; the browser only ever gets the 10-minute secret.
+    The response is never cached."""
     session_id = (request.get_json(silent=True) or {}).get("session_id", "")
     user_id, err = _rtc_guard(session_id)
     if err:
         return err
     import requests
     try:
-        resp = requests.get(
-            "https://streaming.assemblyai.com/v3/token",
-            headers={"Authorization": config.ASSEMBLYAI_API_KEY},
-            params={"expires_in_seconds": 600},
+        resp = requests.post(
+            "https://api.openai.com/v1/realtime/client_secrets",
+            headers={"Authorization": f"Bearer {config.OPENAI_API_KEY}",
+                     "Content-Type": "application/json"},
+            json={
+                "expires_after": {"anchor": "created_at", "seconds": 600},
+                "session": {
+                    "type": "transcription",
+                    "audio": {"input": {
+                        "format": {"type": "audio/pcm", "rate": 24000},
+                        "transcription": {"model": config.OPENAI_STT_MODEL},
+                        "turn_detection": None,
+                    }},
+                },
+            },
             timeout=10,
         )
         resp.raise_for_status()
-        return jsonify({"token": resp.json().get("token")})
+        token = resp.json().get("value")
+        if not token:
+            raise ValueError("no client secret in response")
+        out = jsonify({"token": token})
+        out.headers["Cache-Control"] = "no-store"
+        return out
     except Exception as exc:
-        app.logger.error("AssemblyAI token error: %s", type(exc).__name__)
+        app.logger.error("OpenAI STT token error: %s", type(exc).__name__)
         return jsonify({"error": "stt_token_failed"}), 502
 
 
@@ -3262,7 +3281,7 @@ def _session_copilot_cards(session_id: str) -> list:
 def _session_duration_minutes(session_id: str) -> "float | None":
     """How long the session ran, from the span of its own transcript. Not an
     added timestamp — the transcript IS a record of when people were talking
-    (AssemblyAI writes therapist-led speech into ChatMessage as it happens),
+    (live transcription writes therapist-led speech into ChatMessage as it happens),
     so its first-to-last span is a real measurement, not a guess. None when
     there is nothing to measure (no messages at all), rather than a fabricated
     duration."""

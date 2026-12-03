@@ -105,7 +105,7 @@ steps:
       - FEEDBACK_SMTP_PASSWORD=FEEDBACK_SMTP_PASSWORD:latest
       - --set-secrets
       - FEEDBACK_TO_EMAIL=FEEDBACK_TO_EMAIL:latest
-      # Confidential conferencing (LiveKit audio/video + AssemblyAI transcription).
+      # Confidential conferencing (LiveKit audio/video + OpenAI Realtime transcription).
       # Without all four, RTC_ENABLED is false and the room renders without A/V.
       - --set-secrets
       - LIVEKIT_URL=LIVEKIT_URL:latest
@@ -113,9 +113,8 @@ steps:
       - LIVEKIT_API_KEY=LIVEKIT_API_KEY:latest
       - --set-secrets
       - LIVEKIT_API_SECRET=LIVEKIT_API_SECRET:latest
-      # Secret is named ASSEMBLYAI_API; the app reads ASSEMBLYAI_API_KEY.
       - --set-secrets
-      - ASSEMBLYAI_API_KEY=ASSEMBLYAI_API:latest
+      - OPENAI_API_KEY=OPENAI_API_KEY:latest
       # OAuth login for clinicians/clients (Google + Microsoft).
       - --set-secrets
       - GOOGLE_CLIENT_ID=GOOGLE_CLIENT_ID:latest

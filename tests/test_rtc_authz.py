@@ -3,7 +3,7 @@ tests/test_rtc_authz.py
 -----------------------
 Authorization for the realtime-conferencing credential endpoints
 (/rtc/livekit-token and /rtc/stt-token). These mint LiveKit room-join JWTs and
-AssemblyAI streaming tokens, so knowing a session_id must NOT be enough: only an
+OpenAI Realtime client secrets, so knowing a session_id must NOT be enough: only an
 admitted participant (the clinician, or a consented + licensure-certified
 client) may obtain one — the same gate the live room enforces.
 
@@ -67,10 +67,10 @@ def _login(client, user_id, **extra):
 
 
 def _rtc_on():
-    """Enable RTC with dummy LiveKit/AssemblyAI credentials for the duration."""
+    """Enable RTC with dummy LiveKit/OpenAI credentials for the duration."""
     return patch.multiple(config, RTC_ENABLED=True, LIVEKIT_URL="wss://lk",
                           LIVEKIT_API_KEY="k", LIVEKIT_API_SECRET="s",
-                          ASSEMBLYAI_API_KEY="a")
+                          OPENAI_API_KEY="sk-test-key")
 
 
 # ---------------------------------------------------------------------------
@@ -242,25 +242,69 @@ def test_user_still_connected_until_last_socket_closes():
 
 
 # ---------------------------------------------------------------------------
-# AssemblyAI streaming (STT) token
+# OpenAI Realtime streaming (STT) token
 # ---------------------------------------------------------------------------
 
 def test_stt_token_forbidden_for_non_participant(enc_client):
     sid = _seed()
     _login(enc_client, "stranger")
-    with _rtc_on(), patch("requests.get") as get:
+    with _rtc_on(), patch("requests.post") as post:
         rv = enc_client.post("/rtc/stt-token", json={"session_id": sid})
-        get.assert_not_called()          # rejected before any provider call
+        post.assert_not_called()         # rejected before any provider call
     assert rv.status_code == 403 and rv.get_json()["error"] == "not_admitted"
 
 
-def test_stt_token_allowed_for_admitted_client(enc_client):
+def _admitted_client(enc_client):
     sid = _seed()
     certify_state(db, SessionStateCert, sid, "ther-1", state="CA")
     _login(enc_client, "cli", consented_sessions=[sid], session_states={sid: "CA"})
+    return sid
+
+
+def test_stt_token_allowed_for_admitted_client(enc_client):
+    sid = _admitted_client(enc_client)
     resp = MagicMock()
-    resp.json.return_value = {"token": "stt-xyz"}
+    resp.json.return_value = {"value": "ek_xyz", "expires_at": 1}
     resp.raise_for_status.return_value = None
-    with _rtc_on(), patch("requests.get", return_value=resp):
+    with _rtc_on(), patch("requests.post", return_value=resp) as post:
         rv = enc_client.post("/rtc/stt-token", json={"session_id": sid})
-    assert rv.status_code == 200 and rv.get_json()["token"] == "stt-xyz"
+    assert rv.status_code == 200 and rv.get_json()["token"] == "ek_xyz"
+    assert rv.headers["Cache-Control"] == "no-store"
+    # The secret is minted from the server's key, for a transcription session.
+    args, kwargs = post.call_args
+    assert args[0] == "https://api.openai.com/v1/realtime/client_secrets"
+    assert kwargs["headers"]["Authorization"] == "Bearer sk-test-key"
+    sess = kwargs["json"]["session"]
+    assert sess["type"] == "transcription"
+    assert sess["audio"]["input"]["turn_detection"] is None
+    assert sess["audio"]["input"]["format"]["rate"] == 24000
+
+
+def test_stt_token_provider_failure_is_502_and_never_leaks_the_key(enc_client):
+    """If OpenAI refuses, the caller gets a plain 502 — no key, no provider text."""
+    sid = _admitted_client(enc_client)
+    with _rtc_on(), patch("requests.post", side_effect=RuntimeError("boom sk-test-key")):
+        rv = enc_client.post("/rtc/stt-token", json={"session_id": sid})
+    assert rv.status_code == 502 and rv.get_json() == {"error": "stt_token_failed"}
+    assert "sk-test-key" not in rv.get_data(as_text=True)
+
+
+def test_stt_token_missing_secret_in_reply_is_502(enc_client):
+    sid = _admitted_client(enc_client)
+    resp = MagicMock()
+    resp.json.return_value = {}                  # provider answered, but no secret
+    resp.raise_for_status.return_value = None
+    with _rtc_on(), patch("requests.post", return_value=resp):
+        rv = enc_client.post("/rtc/stt-token", json={"session_id": sid})
+    assert rv.status_code == 502
+
+
+def test_live_page_speaks_openai_realtime_not_assemblyai():
+    """The browser half cannot run in pytest, so pin what it must contain."""
+    from pathlib import Path
+    html = (Path(__file__).resolve().parent.parent / "templates" / "session_live.html").read_text(encoding="utf-8")
+    assert "wss://api.openai.com/v1/realtime?intent=transcription" in html
+    assert "input_audio_buffer.commit" in html          # turn detection is ours
+    assert "conversation.item.input_audio_transcription.completed" in html
+    assert "sampleRate: STT_RATE" in html and "STT_RATE = 24000" in html
+    assert "assemblyai" not in html.lower()

@@ -22,7 +22,7 @@ If sign-in fails for someone, start with section 4.8 of the login document (a lo
 
 ## What it does
 
-- **Live audio and video** — LiveKit, self-hosted on a Compute Engine VM (not on Cloud Run). Streaming speech-to-text (AssemblyAI) turns the conversation into a transcript; transcribing is the default, recording is separate and consent-gated.
+- **Live audio and video** — LiveKit, self-hosted on a Compute Engine VM (not on Cloud Run). Streaming speech-to-text (OpenAI Realtime) turns the conversation into a transcript; transcribing is the default, recording is separate and consent-gated.
 - **Three session modes** — solo, couple, group.
 - **Roles and plans** — the account's role decides what is part of their product; the plan decides what is unlocked (`roles.py`, `billing.py`).
 
@@ -92,7 +92,7 @@ Change one with an environment setting and a redeploy. Do not write a model name
 | Database | SQLite (`instance/togethermindsai.db`) | PostgreSQL (Cloud SQL) |
 | Realtime | Flask-SocketIO (polling) | Flask-SocketIO over WebSocket |
 | Audio/video | — | self-hosted LiveKit (Compute Engine VM `tmai-rtc`), LiveKit Egress for recording |
-| Speech-to-text | — | AssemblyAI streaming |
+| Speech-to-text | — | OpenAI Realtime streaming |
 | AI | Anthropic Claude API | Anthropic Claude API |
 | Payments | Stripe | Stripe |
 | Secrets | `sops.env` (SOPS + GCP KMS) | GCP Secret Manager |

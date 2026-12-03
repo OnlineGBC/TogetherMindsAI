@@ -147,7 +147,7 @@ MICROSOFT_CLIENT_SECRET: str = os.environ.get("MICROSOFT_CLIENT_SECRET", "")
 MICROSOFT_TENANT: str        = os.environ.get("MICROSOFT_TENANT", "common")
 
 # ---------------------------------------------------------------------------
-# Realtime conferencing (Phase 1) — LiveKit audio + AssemblyAI streaming STT.
+# Realtime conferencing (Phase 1) — LiveKit audio + OpenAI Realtime streaming STT.
 # Optional: the app runs fine without these; the in-session audio/transcription
 # only activates when all are set. Keep secrets in .env (local) / Secret Manager.
 # ---------------------------------------------------------------------------
@@ -155,10 +155,12 @@ MICROSOFT_TENANT: str        = os.environ.get("MICROSOFT_TENANT", "common")
 LIVEKIT_URL: str        = os.environ.get("LIVEKIT_URL", "")
 LIVEKIT_API_KEY: str    = os.environ.get("LIVEKIT_API_KEY", "")
 LIVEKIT_API_SECRET: str = os.environ.get("LIVEKIT_API_SECRET", "")
-ASSEMBLYAI_API_KEY: str = os.environ.get("ASSEMBLYAI_API_KEY", "")
+OPENAI_API_KEY: str     = os.environ.get("OPENAI_API_KEY", "")
+# The OpenAI model that turns live speech into text.
+OPENAI_STT_MODEL: str   = os.environ.get("OPENAI_STT_MODEL", "gpt-live-transcribe")
 
-# True when both the audio (LiveKit) and STT (AssemblyAI) backends are configured.
-RTC_ENABLED: bool = bool(LIVEKIT_URL and LIVEKIT_API_KEY and LIVEKIT_API_SECRET and ASSEMBLYAI_API_KEY)
+# True when both the audio (LiveKit) and STT (OpenAI Realtime) backends are configured.
+RTC_ENABLED: bool = bool(LIVEKIT_URL and LIVEKIT_API_KEY and LIVEKIT_API_SECRET and OPENAI_API_KEY)
 
 # ---------------------------------------------------------------------------
 # Session recording (Phase 4 — optional paid A/V recording). OFF by default.

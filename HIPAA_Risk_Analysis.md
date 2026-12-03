@@ -27,7 +27,7 @@ and define a plan to reduce residual risk to a reasonable and appropriate level.
 
 **In scope:** the TogetherMindsAI web application, its Google Cloud infrastructure
 (Cloud Run, Cloud SQL, Cloud Storage, self-hosted LiveKit), its sub-processors
-(Anthropic, AssemblyAI, Google, email/SMTP, Stripe), local developer workstations that
+(Anthropic, OpenAI, Google, email/SMTP, Stripe), local developer workstations that
 hold secrets, and the ePHI data flows among them.
 
 **Out of scope:** the clinicians' own environments and devices (their responsibility as
@@ -44,7 +44,7 @@ Covered Entities); end-client personal devices.
   point-in-time recovery (enabled 2026-07-26).
 - **Real-time A/V:** self-hosted LiveKit (open source) on Google Cloud; media over
   WebRTC (DTLS-SRTP), signaling over WSS.
-- **Live transcription:** browser streams session audio to AssemblyAI over WSS.
+- **Live transcription:** browser streams session audio to OpenAI (Realtime API) over WSS.
 - **AI co-pilot / summaries / translation:** Anthropic Claude (server-side calls).
 - **Billing:** Stripe Checkout (no card data stored by the app).
 - **Identity:** OAuth / OpenID Connect (Google, Microsoft) for clinicians and clients;
@@ -63,7 +63,7 @@ Covered Entities); end-client personal devices.
 | Session labels (friendly names) | Cloud SQL (`therapy_sessions`) | Field-encrypted + AES-256 (HMAC lookup key) | TLS |
 | Licensure state attestations | Cloud SQL (`session_state_certs`) | Cloud SQL AES-256 | TLS |
 | Clinician email | Cloud SQL (`clinicians.email`) | Field-encrypted + AES-256 | TLS |
-| Session audio | **Transcribed live; not recorded by default** | n/a unless recorded | WSS to AssemblyAI |
+| Session audio | **Transcribed live; not recorded by default** | n/a unless recorded | WSS to OpenAI |
 | Session recordings (opt-in only, all-party consent) | Cloud Storage | GCS AES-256 | TLS |
 | Audit log | Cloud SQL (`audit_logs`) | Tamper-evident hash chain | TLS |
 
@@ -97,7 +97,7 @@ via `sqlalchemy-utils`. Both layers apply to the sensitive fields above.
 
 ### Administrative (§164.308)
 - **Business Associate Agreements** signed with sub-processors (Google Cloud, Anthropic,
-  AssemblyAI, email/SMTP provider), including no-training / limited-retention terms.
+  OpenAI, email/SMTP provider), including no-training / limited-retention terms.
 - Retention & disposal: clinical records ~6 years; audio recordings 30 days then deleted;
   audit logs 6 years — enforced by scheduled purge jobs (APScheduler).
 - `[Security Officer / Privacy Officer formally designated? — record here]`
@@ -120,7 +120,7 @@ Scale: Low / Moderate / High.
 | 3 | Workforce / insider misuse | Access controls + audit log | Low | High | **Moderate** | Pending workforce training + sanction policy (§6) |
 | 4 | Lost/stolen developer device exposing secrets | SOPS-encrypted secrets vault | Low | Moderate | **Low** | Confirm full-disk encryption on all dev machines |
 | 5 | Data loss / DB corruption | Cloud SQL daily backups + 7-day PITR | Low | High | **Low** | Test a restore; document DR runbook |
-| 6 | Sub-processor breach (Anthropic/AssemblyAI/Google/email) | Signed BAAs, TLS, no-train terms | Low | High | **Low–Moderate** | Annual sub-processor review |
+| 6 | Sub-processor breach (Anthropic/OpenAI/Google/email) | Signed BAAs, TLS, no-train terms | Low | High | **Low–Moderate** | Annual sub-processor review |
 | 7 | Service unavailability (single `min=max=1` instance) | Cloud Run managed platform | Moderate | Moderate | **Moderate** | Document contingency/emergency-mode plan; consider redundancy |
 | 8 | Injection / XSS / CSRF | Enforced CSP, CSRF tokens, input validation | Low | High | **Low** | Maintain; re-review CSP periodically |
 | 9 | PHI leakage via logs | Root-logger redaction filter | Low | Moderate | **Low** | Periodic spot-check of production logs |
