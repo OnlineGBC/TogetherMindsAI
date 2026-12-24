@@ -115,3 +115,10 @@ def test_min_sdk_is_24_or_higher_and_both_files_agree():
     t = json.loads(_read("twa-manifest.json"))["minSdkVersion"]
     assert g and int(g.group(1)) >= 24
     assert t == int(g.group(1))
+
+
+def test_no_stale_static_assetlinks_file():
+    """The live assetlinks.json comes from the route in TogetherMindsAI.py. A static
+    copy would only mislead; the old one named the TogetherMindsAI package and keys."""
+    assert not os.path.exists(
+        os.path.join(ROOT, "static", ".well-known", "assetlinks.json"))
