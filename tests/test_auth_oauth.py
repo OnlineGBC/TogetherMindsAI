@@ -682,3 +682,29 @@ def test_oauth_routes_extracted_to_module(client):
         assert app.view_functions[ep].__module__ == "routes_oauth", ep
     # Endpoints still resolve to their original URLs.
     assert app.url_map.is_endpoint_expecting("oauth_callback", "provider")
+
+
+def _start_as(client, role):
+    cid = f"clin-{role}"
+    db.session.add(Clinician(id=cid, provider="google", provider_subject=f"sub-{role}",
+                             created_at=datetime.now(timezone.utc), role=role))
+    db.session.commit()
+    with client.session_transaction() as s:
+        s["clinician_id"] = cid
+        s["user_id"] = cid
+    rv = client.post("/therapist/start/solo")
+    assert rv.status_code == 302
+    sid = unquote(rv.headers["Location"].rsplit("/", 1)[-1])
+    return db.session.get(TherapySession, sid)
+
+
+def test_caregiver_session_is_kept_30_days(client):
+    """A caregiver room holds video only, so it follows the privacy page's 30 days."""
+    ts = _start_as(client, "caregiver")
+    assert (ts.retention_expires_at - ts.created_at).days == 30
+
+
+def test_other_roles_keep_the_clinical_retention(client):
+    for role in ("psychotherapist", "hypnotherapist"):
+        ts = _start_as(client, role)
+        assert (ts.retention_expires_at - ts.created_at).days > 2000, role

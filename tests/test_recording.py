@@ -1113,3 +1113,32 @@ def test_recording_email_not_sent_on_consent_pause(enc_client):
         c1.emit("recording_consent", {"session_id": sid, "user_id": "client-1", "consent": True})
         _join(enc_client, sid, "client-2", mode="group")   # unconsented newcomer → pause
     recording_email.assert_not_called()
+
+
+def test_recording_pushes_a_30_day_session_past_its_recording_deadline(enc_client):
+    """A caregiver session expires 30 days after creation, but a recording made late
+    in that window is promised 30 days after its stop. The session row (and the
+    recording records the daily purge deletes with it) must outlive the recording,
+    by the delete backstop, or the download link would vanish early."""
+    with app.app_context():
+        sid = _seed("ther-1")                      # session retention: now + 30 days
+        rid = _seed_segment(sid, 60, "late.mp4", "tokS1")   # stopped an hour ago
+        tm._finalize_stopped_recording(db.session.get(SessionRecording, rid))
+        rec = db.session.get(SessionRecording, rid)
+        ts = db.session.get(TherapySession, sid)
+        need = rec.retention_expires_at + timedelta(days=tm.RECORDING_DELETE_BACKSTOP_DAYS)
+        assert abs(ts.retention_expires_at - need) < timedelta(seconds=1)
+        assert ts.retention_expires_at > rec.retention_expires_at
+
+
+def test_recording_never_shortens_a_6_year_session(enc_client):
+    with app.app_context():
+        sid = _seed("ther-1")
+        far = datetime.now(timezone.utc) + tm._CLINICAL_RETENTION_DELTA
+        ts = db.session.get(TherapySession, sid)
+        ts.retention_expires_at = far
+        db.session.commit()
+        rid = _seed_segment(sid, 60, "keep.mp4", "tokS2")
+        tm._finalize_stopped_recording(db.session.get(SessionRecording, rid))
+        got = db.session.get(TherapySession, sid).retention_expires_at
+        assert abs(got.replace(tzinfo=None) - far.replace(tzinfo=None)) < timedelta(seconds=1)

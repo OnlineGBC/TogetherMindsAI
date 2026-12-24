@@ -355,6 +355,7 @@ _MAX_MSG_LEN     = config.MAX_MESSAGE_LENGTH
 # The expired-session purge job sweeps any row whose retention_expires_at has passed
 # (e.g. legacy AI-led sessions expired by the one-time migration below).
 _CLINICAL_RETENTION_DELTA = timedelta(days=2192)   # ~6 years
+_CAREGIVER_RETENTION_DELTA = timedelta(days=30)    # caregiver rooms: video only
 
 # ---------------------------------------------------------------------------
 # Clinician OAuth (OpenID Connect) — Google & Microsoft. Registered even when
@@ -1798,11 +1799,18 @@ def therapist_start_session(mode):
 
     now = datetime.now(timezone.utc)
     new_sid = generate_session_id()
+    # A caregiver session holds video only, no transcript or clinical record, so it
+    # follows the 30-day promise on the privacy page. Every other role keeps the
+    # clinical record retention (~6 years). A recording that outlives these 30 days
+    # pushes the date out (see _finalize_stopped_recording).
+    _clin = db.session.get(Clinician, clinician_id)
+    _retention = (_CAREGIVER_RETENTION_DELTA
+                  if roles.role_of(_clin) == roles.CAREGIVER
+                  else _CLINICAL_RETENTION_DELTA)
     db.session.add(TherapySession(
         id=new_sid, mode=mode, created_by=clinician_id,
         created_at=now,
-        # Clinical record retention (~6 years), not the 30-day consumer purge.
-        retention_expires_at=now + _CLINICAL_RETENTION_DELTA,
+        retention_expires_at=now + _retention,
         therapist_id=clinician_id,
     ))
     db.session.commit()
@@ -3900,6 +3908,16 @@ def _finalize_stopped_recording(row) -> None:
                  db.or_(SessionRecording.retention_expires_at.is_(None),
                         SessionRecording.retention_expires_at < expires))
          .update({SessionRecording.retention_expires_at: expires},
+                 synchronize_session=False))
+        # The session row must outlive its recordings: the daily purge deletes the
+        # session's recording records along with it. Only ever extends, so a
+        # 6-year clinical session is untouched.
+        keep_until = expires + timedelta(days=RECORDING_DELETE_BACKSTOP_DAYS)
+        (TherapySession.query
+         .filter(TherapySession.id == row.session_id,
+                 TherapySession.retention_expires_at.isnot(None),
+                 TherapySession.retention_expires_at < keep_until)
+         .update({TherapySession.retention_expires_at: keep_until},
                  synchronize_session=False))
         db.session.commit()
     except Exception:
