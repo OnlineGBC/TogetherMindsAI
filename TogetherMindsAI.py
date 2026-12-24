@@ -1838,7 +1838,7 @@ def choose_role_post():
         return redirect(url_for("therapist_start"))     # already set — never overwrite
     chosen = (request.form.get("role") or "").strip()
     if not roles.is_valid(chosen):
-        flash("Please choose how you will use TogetherMindsAI.", "warning")
+        flash("Please choose how you will use FamilyCareCam.", "warning")
         return redirect(url_for("choose_role", next=request.form.get("next")))
     clin.role = chosen
     db.session.commit()

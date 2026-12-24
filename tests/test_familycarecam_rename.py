@@ -265,3 +265,31 @@ def test_feedback_button_does_not_cover_the_join_button_on_phones():
     assert re.search(r"body\.welcome-page\s+\.feedback-fab\s*\{\s*bottom:\s*1rem", css)
     base = _template("base.html")
     assert "css/style.css') }}?v=2026-11-29-a" in base  # cache token bumped
+
+
+def test_user_facing_python_strings_use_the_new_name():
+    """The PDF/Word transcript, feedback email, admin sign-in email, authenticator
+    name, Stripe coupon name, payout warning and role flash message all say
+    FamilyCareCam. The role wording tables and EHR code are not reachable by a
+    caregiver and are left alone."""
+    checks = {
+        "documents.py": ['"FamilyCareCam"', '"FamilyCareCam — Session Record"'],
+        "feedback_email.py": ["FamilyCareCam feedback", ">FamilyCareCam</div>"],
+        "routes_admin.py": ['"FamilyCareCam — admin sign-in code"'],
+        "admin_access.py": ['issuer_name="FamilyCareCam"'],
+        "billing.py": ['f"FamilyCareCam {int(discount_pct)}% off"'],
+        "routes_billing.py": ['"FamilyCareCam — partner payouts cannot read discount codes"'],
+        "TogetherMindsAI.py": ["Please choose how you will use FamilyCareCam."],
+    }
+    for name, needles in checks.items():
+        with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+            src = f.read()
+        for needle in needles:
+            assert needle in src, (name, needle)
+    for name in ("documents.py", "feedback_email.py", "routes_admin.py",
+                 "admin_access.py", "billing.py", "routes_billing.py"):
+        with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+            for n, line in enumerate(f, 1):
+                if "TogetherMindsAI" in line and "import TogetherMindsAI" not in line \
+                        and "TogetherMindsAI." not in line and "(see TogetherMindsAI" not in line:
+                    raise AssertionError(f"{name}:{n} still says TogetherMindsAI: {line.strip()}")

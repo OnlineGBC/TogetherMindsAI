@@ -345,7 +345,7 @@ def register_admin_routes(app):
 def _send_code_email(to_email: str, code: str) -> bool:
     """Email the admin a one-time code. Never raises."""
     try:
-        subject = "TogetherMindsAI — admin sign-in code"
+        subject = "FamilyCareCam — admin sign-in code"
         plain = (f"Your admin sign-in code is {code}.\n\n"
                  f"It expires in {config.ADMIN_CODE_TTL_MINUTES} minutes and can be "
                  "used once. If you did not request it, someone has your sign-in — "

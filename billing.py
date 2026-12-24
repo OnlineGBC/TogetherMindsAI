@@ -306,7 +306,7 @@ def ensure_discount_coupon(discount_pct: int):
     except Exception:
         return stripe.Coupon.create(
             id=cid, percent_off=int(discount_pct), duration="forever",
-            name=f"TogetherMindsAI {int(discount_pct)}% off",
+            name=f"FamilyCareCam {int(discount_pct)}% off",
         )
 
 

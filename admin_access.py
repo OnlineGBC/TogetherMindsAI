@@ -108,7 +108,7 @@ def totp_provisioning_uri(account: str) -> str:
     try:
         import pyotp
         return pyotp.TOTP(secret).provisioning_uri(
-            name=account, issuer_name="TogetherMindsAI")
+            name=account, issuer_name="FamilyCareCam")
     except Exception:                                # pragma: no cover
         return ""
 

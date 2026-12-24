@@ -71,7 +71,7 @@ def format_feedback_email(payload: dict) -> tuple:
     _stars = stars(rating)
     submitted_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
-    subject = f"TogetherMindsAI feedback — {_mode_label} on {device} — {rating_str}"
+    subject = f"FamilyCareCam feedback — {_mode_label} on {device} — {rating_str}"
 
     # ----- Plain-text body (fallback) ---------------------------------------
     def text_section(title: str, text: str) -> str:
@@ -136,7 +136,7 @@ def format_feedback_email(payload: dict) -> tuple:
 <tr><td align="center">
 <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,0.06);">
   <tr><td style="background:#4CAF50;padding:22px 28px;color:#ffffff;">
-    <div style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.9;">TogetherMindsAI</div>
+    <div style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.9;">FamilyCareCam</div>
     <div style="font-size:22px;font-weight:600;margin-top:4px;">New feedback received</div>
   </td></tr>
 

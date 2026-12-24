@@ -218,7 +218,7 @@ def transcript_pdf_buf(session_id, messages, mode, generated_at,
     pdf.set_xy(20, 7)
     pdf.set_font("DejaVu", "B", 17)
     pdf.set_text_color(255, 255, 255)
-    pdf.cell(0, 8, "TogetherMindsAI", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.cell(0, 8, "FamilyCareCam", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_x(20)
     pdf.set_font("DejaVu", "", 9)
     pdf.cell(0, 5, "Session record — confidential; encrypted, never sold or used to train AI.",
@@ -390,7 +390,7 @@ def transcript_docx_buf(session_id, messages, mode, generated_at,
     doc = Document()
 
     # ---- Title + confidentiality subtitle ----------------------------------
-    title = doc.add_heading("TogetherMindsAI — Session Record", level=0)
+    title = doc.add_heading("FamilyCareCam — Session Record", level=0)
     for r in title.runs:
         r.font.color.rgb = RGBColor(*_BRAND)
     sub = doc.add_paragraph()

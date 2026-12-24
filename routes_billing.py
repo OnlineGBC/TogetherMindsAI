@@ -161,7 +161,7 @@ def _warn_discount_unreadable():
     to = [a for a in (config.ADMIN_EMAILS or []) if a]
     if not to:
         return
-    subject = "TogetherMindsAI — partner payouts cannot read discount codes"
+    subject = "FamilyCareCam — partner payouts cannot read discount codes"
     body = (
         "A customer paid an invoice with a discount on it, but Stripe did not "
         "tell us which discount code was used.\n\n"
